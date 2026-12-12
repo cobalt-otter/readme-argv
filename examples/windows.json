@@ -1,0 +1,12 @@
+{
+  "exceptions": [
+    {
+      "id": "serve",
+      "index": 0,
+      "left": "./demo.sh",
+      "right": "./demo.cmd",
+      "platform": "windows",
+      "reason": "Use the Windows launcher suffix."
+    }
+  ]
+}
