@@ -46,6 +46,20 @@ class Files(unittest.TestCase):
                      "0  Match", "1  Drift", "2  Invalid input"]:
             self.assertIn(text, output)
 
+    def test_first_run_shows_how_to_mark_and_check_an_example(self):
+        for output in [self.cli(2), self.cli(0, "--help")]:
+            self.assertIn("<!-- argv:serve -->", output)
+            self.assertIn("python3 readme_argv.py examples/en.md examples/zh.md", output)
+            self.assertIn("--value-option=--port", output)
+        self.write("# Setup", "# 安装")
+        self.assertIn("<!-- argv:serve -->", self.cli(2, self.left, self.right))
+
+    def test_wrong_value_option_separator_points_to_valid_form(self):
+        self.write(block("demo --port=80"), block("demo --port 80"))
+        error = self.cli(2, self.left, self.right, "--value-option", "--port")
+        self.assertIn("--value-option=--port", error)
+        self.cli(0, self.left, self.right, "--value-option=--port")
+
     def test_examples(self):
         en = "examples/en.md"
         self.assertIn("2 paired", self.cli(0, en, "examples/zh.md"))
@@ -147,6 +161,20 @@ class Files(unittest.TestCase):
         self.write(block("demo en"), block("demo zh"), [dict(RULE, left="*")])
         self.cli(1, self.left, self.right, *args)
 
+    def test_repeated_policy_cannot_silently_replace_a_rule_set(self):
+        args = ["examples/en.md", "examples/platform.md"]
+        self.policy.write_text('{"exceptions":[]}', encoding="utf-8")
+        error = self.cli(2, *args, "--policy", self.policy, "--policy", "examples/windows.json")
+        self.assertIn("--policy", error)
+        self.assertIn("exceptions", error)
+
+    def test_stale_rule_identifies_its_file_and_array_entry(self):
+        self.write(block("demo en"), block("demo zh"), [RULE, dict(RULE, id="removed")])
+        output = self.cli(1, self.left, self.right, "--policy", self.policy)
+        self.assertIn("stale exception [removed]", output)
+        self.assertIn("policy.json", output)
+        self.assertIn("exceptions[1]", output)
+
     def test_policy_schema(self):
         for change in [dict(index=True), dict(index=-1), dict(index=1.0), dict(reason=" "),
                        dict(platform=None), dict(id="*"), dict(left="zh"), dict(extra="bad")]:
@@ -163,7 +191,13 @@ class Files(unittest.TestCase):
         self.cli(2, self.left, self.right)
         self.left.write_bytes(b"\xff")
         self.right.write_text(block("demo"), encoding="utf-8")
-        self.cli(2, self.left, self.right)
+        message = self.cli(2, self.right, self.left)
+        self.assertIn(str(self.left), message)
+        self.assertIn("UTF-8", message)
+        self.policy.write_bytes(b"\xff")
+        message = self.cli(2, self.right, self.right, "--policy", self.policy)
+        self.assertIn(str(self.policy), message)
+        self.assertIn("UTF-8", message)
 
 
 if __name__ == "__main__":
