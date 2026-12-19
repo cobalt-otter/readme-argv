@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -31,14 +32,23 @@ class Files(unittest.TestCase):
         if rules is not None:
             self.policy.write_text(json.dumps({"exceptions": rules}), encoding="utf-8")
 
-    def cli(self, code, *args):
+    def cli(self, code, *args, env=None):
         result = subprocess.run(
             [sys.executable, ROOT / "readme_argv.py", *args],
-            capture_output=True, text=True, cwd=ROOT, timeout=10,
+            capture_output=True, text=True, cwd=ROOT, timeout=10, env=env,
         )
         self.assertEqual(code, result.returncode, result)
         self.assertNotIn("Traceback", result.stderr)
         return result.stdout if code != 2 else result.stderr
+
+    def test_ascii_output_preserves_drift_and_policy_exit_codes(self):
+        self.write(block("demo en"), block("demo 中文"), [dict(RULE, right="中文")])
+        for args, code in [((), 1), (("--policy", self.policy), 0)]:
+            with self.subTest(code=code):
+                output = self.cli(code, self.left, self.right, *args,
+                                  env=dict(os.environ, PYTHONIOENCODING="ascii"))
+                self.assertIn(r"actual '\u4e2d\u6587'", output)
+                self.assertIn("1 paired", output)
 
     def test_help(self):
         output = self.cli(0, "--help")

@@ -319,4 +319,6 @@ def main():
 
 
 if __name__ == "__main__":
+    # A legacy output encoding must not turn a valid comparison into an input error.
+    sys.stdout.reconfigure(errors="backslashreplace")
     sys.exit(main())
