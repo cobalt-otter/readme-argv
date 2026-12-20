@@ -1,6 +1,6 @@
 # readme-argv
 
-[简体中文](README.zh-CN.md) · [How it works and related tools](APPROACH.md) · [MIT](LICENSE)
+[简体中文](README.zh-CN.md) · [How it works and related tools](APPROACH.md) · [MITNC-1.0](LICENSE)
 
 Catch an outdated port, flag or filename in a translated README. Give each command a stable ID. The two files can teach the examples in different orders.
 
@@ -114,3 +114,5 @@ python3 -B -m unittest discover -s tests -v
 ```
 
 Verified on macOS 27.2.1 (arm64) with CPython 3.9.6. The Windows launcher is synthetic test data. No Windows shell is required or tested.
+
+本分支中本项目有权授权的原创材料使用 [MITNC-1.0](LICENSE)。已发布的旧版、第三方组件和单独标注许可的快照，均保留各自的原许可。

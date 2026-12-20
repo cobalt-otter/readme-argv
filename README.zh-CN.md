@@ -1,6 +1,6 @@
 # readme-argv
 
-[English](README.md) · [设计取舍与同类工具](APPROACH.md) · [MIT 许可](LICENSE)
+[English](README.md) · [设计取舍与同类工具](APPROACH.md) · [MITNC-1.0 许可证](LICENSE)
 
 英文 README 已把端口改成 `8080`，中文版还写着 `8081`？给用途相同的命令标上同一个 ID，即使两篇文档的讲解顺序不同，也能查出端口、选项和文件名的变化。
 
