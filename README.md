@@ -116,3 +116,8 @@ python3 -B -m unittest discover -s tests -v
 Verified on macOS 27.2.1 (arm64) with CPython 3.9.6. The Windows launcher is synthetic test data. No Windows shell is required or tested.
 
 本分支中本项目有权授权的原创材料使用 [MITNC-1.0](LICENSE)。已发布的旧版、第三方组件和单独标注许可的快照，均保留各自的原许可。
+
+
+## JSON output and input bounds (1.1.0)
+
+Pass `--format json` to emit a single JSON object on stdout (`paired`, `exceptions_applied`, `problems`, and non-matching `items`). Exit codes remain `0`/`1`/`2`; input errors still go to stderr with empty stdout. Default `--format text` output is byte-for-byte unchanged. Bounds: Markdown files up to 16 MiB, policy JSON up to 1 MiB, and at most 4,096 argv tokens per command; exceeding a bound exits `2` as an input error.
