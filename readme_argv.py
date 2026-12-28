@@ -25,9 +25,15 @@ class Example:
     argv: List[str]
 
 
-def read_utf8(path):
+def read_utf8(path, limit=16 * 1024 * 1024):
     try:
-        return path.read_text(encoding="utf-8-sig")
+        with open(path, "rb") as stream:
+            data = stream.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError(f"{path}: file exceeds the {limit}-byte limit")
+        text = data.decode("utf-8-sig")
+        # Match Path.read_text universal-newline translation for CRLF/CR files.
+        return text.replace("\r\n", "\n").replace("\r", "\n")
     except UnicodeDecodeError as error:
         raise ValueError(f"{path}: invalid UTF-8 ({error.reason}). Save this file as UTF-8.") from error
 
@@ -115,6 +121,8 @@ def parse_command(lines, first, options):
     argv = shlex.split("".join(parts), comments=False, posix=True)
     if not argv or not argv[0]:
         raise CommandError(start or first, "expected one nonempty command")
+    if len(argv) > 4096:
+        raise CommandError(start, "too many arguments in one command")
     if argv[0] in KEYWORDS or re.match(r"[a-zA-Z_][a-zA-Z0-9_]*\+?=", argv[0]):
         raise CommandError(start, "shell keywords and leading assignments unsupported")
     return start, normalize(argv, options)
@@ -207,7 +215,7 @@ def unique_keys(pairs):
 
 
 def read_policy(path):
-    source = read_utf8(path)
+    source = read_utf8(path, limit=1024 * 1024)
     try:
         data = json.loads(source, object_pairs_hook=unique_keys)
     except (ValueError, RecursionError) as error:
@@ -235,7 +243,7 @@ def read_policy(path):
     return rules
 
 
-def compare(left_path, right_path, left, right, rules, policy_path):
+def diff_examples(left_path, right_path, left, right, rules, policy_path):
     if not left and not right:
         raise ValueError(
             f"neither file contains tagged examples ({left_path}, {right_path}). "
@@ -244,11 +252,15 @@ def compare(left_path, right_path, left, right, rules, policy_path):
     paired = len(left.keys() & right.keys())
     used = set()
     problems = 0
+    lines, items = [], []
     for name in sorted(left.keys() | right.keys()):
         a, b = left.get(name), right.get(name)
         if not a or not b:
             missing = right_path if a else left_path
-            print(f"[{name}] present at {(a or b).location}, missing in {missing}")
+            lines.append(f"[{name}] present at {(a or b).location}, missing in {missing}")
+            items.append({"id": name, "index": None, "status": "missing",
+                          "left": a.argv if a else None, "right": b.argv if b else None,
+                          "location": (a or b).location, "missing_in": str(missing)})
             problems += 1
             continue
         for i in range(max(len(a.argv), len(b.argv))):
@@ -261,24 +273,36 @@ def compare(left_path, right_path, left, right, rules, policy_path):
             details = (f"[{name}] argv[{i}] {a.location} expected {repr(x) if x is not None else '<missing>'}, "
                        f"{b.location} actual {repr(y) if y is not None else '<missing>'}")
             if rule and (x, y) == (rule["left"], rule["right"]):
-                print(f"exception {details} ({rule['platform']!r}, {rule['reason']!r})")
+                lines.append(f"exception {details} ({rule['platform']!r}, {rule['reason']!r})")
+                items.append({"id": name, "index": i, "status": "exception", "left": x, "right": y,
+                              "platform": rule["platform"], "reason": rule["reason"]})
                 used.add(key)
             else:
-                print(f"drift {details}")
+                lines.append(f"drift {details}")
+                items.append({"id": name, "index": i, "status": "drift", "left": x, "right": y})
                 problems += 1
     for index, (name, i) in enumerate(rules):
         if (name, i) in used:
             continue
-        print(f"stale exception [{name}] argv[{i}] in {policy_path} exceptions[{index}]. "
-              "Check the index and both values, or remove the unused rule.")
+        lines.append(f"stale exception [{name}] argv[{i}] in {policy_path} exceptions[{index}]. "
+                     "Check the index and both values, or remove the unused rule.")
+        items.append({"id": name, "index": i, "status": "stale_exception", "policy_index": index})
         problems += 1
     exception_label = "exception" if len(used) == 1 else "exceptions"
     problem_label = "problem" if problems == 1 else "problems"
-    print(f"{paired} paired, {len(used)} {exception_label} applied, {problems} {problem_label}")
-    return int(problems > 0)
+    lines.append(f"{paired} paired, {len(used)} {exception_label} applied, {problems} {problem_label}")
+    return {"paired": paired, "exceptions_applied": len(used), "problems": problems,
+            "items": items, "_text_lines": lines}
 
 
-def main():
+def compare(left_path, right_path, left, right, rules, policy_path):
+    result = diff_examples(left_path, right_path, left, right, rules, policy_path)
+    for line in result["_text_lines"]:
+        print(line)
+    return int(result["problems"] > 0)
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(
         description=__doc__, allow_abbrev=False,
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -295,14 +319,16 @@ def main():
                         help="one JSON file with exact platform exceptions")
     parser.add_argument("--value-option", action="append", default=[], metavar="OPTION",
                         help="split a named --option=value (repeatable)")
-    if len(sys.argv) == 1:
+    parser.add_argument("--format", choices=("text", "json"), default="text",
+                        help="stdout format (default text)")
+    words = sys.argv[1:] if argv is None else list(argv)
+    if len(words) == 0:
         parser.print_help(file=sys.stderr)
         return 2
     # A long option name passed as the next word would be parsed as a new flag.
-    words = sys.argv[1:]
     if "--value-option" in words[:words.index("--") if "--" in words else None]:
         parser.error("join the option name with '=' as in --value-option=--port")
-    args = parser.parse_args()
+    args = parser.parse_args(words)
     if len(args.policy) > 1:
         parser.error("use --policy once. Combine the rules in one JSON exceptions array.")
     if not all(OPTION.fullmatch(opt) for opt in args.value_option):
@@ -313,7 +339,14 @@ def main():
         right = read_examples(args.right, options)
         policy = args.policy[0] if args.policy else None
         rules = read_policy(policy) if policy else {}
-        return compare(args.left, args.right, left, right, rules, policy)
+        result = diff_examples(args.left, args.right, left, right, rules, policy)
+        if args.format == "json":
+            public = {key: value for key, value in result.items() if not key.startswith("_")}
+            print(json.dumps(public, ensure_ascii=False, indent=2))
+            return int(result["problems"] > 0)
+        for line in result["_text_lines"]:
+            print(line)
+        return int(result["problems"] > 0)
     except (ValueError, OSError) as error:
         parser.error(str(error))
 

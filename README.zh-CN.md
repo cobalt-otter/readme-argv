@@ -114,3 +114,8 @@ python3 -B -m unittest discover -s tests -v
 ```
 
 验证环境为 macOS 27.2.1（arm64）和 CPython 3.9.6。Windows 启动文件名仅用作合成测试数据，未在 Windows 上运行。
+
+
+## JSON 输出与输入上限（1.1.0）
+
+加 `--format json` 可让 stdout 只输出一个 JSON 对象（含 `paired`、`exceptions_applied`、`problems` 和非匹配项 `items`），退出码仍为 `0`/`1`/`2`；输入错误仍为 stderr 且 stdout 为空。默认 `--format text` 的文本输出逐字节保持原格式。资源上限：单个 Markdown 文件最大 16 MiB，policy JSON 最大 1 MiB，单条命令参数最多 4096 个；超限按输入错误返回 2。
